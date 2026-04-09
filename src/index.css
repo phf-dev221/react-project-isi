@@ -1,0 +1,52 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700;800&family=Be+Vietnam+Pro:wght@100;200;300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-headline: "Manrope", sans-serif;
+  --font-body: "Be Vietnam Pro", sans-serif;
+  
+  --color-primary: #29124a;
+  --color-primary-container: #3f2961;
+  --color-on-primary: #ffffff;
+  --color-secondary: #9b423c;
+  --color-secondary-container: #fd8f85;
+  --color-surface: #fbf8fc;
+  --color-surface-container: #efedf1;
+  --color-surface-container-low: #f5f3f7;
+  --color-surface-container-high: #e9e7eb;
+  --color-surface-container-highest: #e3e2e6;
+  --color-surface-container-lowest: #ffffff;
+  --color-on-surface: #1b1b1e;
+  --color-on-surface-variant: #4a454f;
+  --color-outline: #7b7580;
+  --color-outline-variant: #ccc4d0;
+  --color-primary-fixed: #ecdcff;
+  --color-on-primary-fixed: #250d46;
+  --color-primary-fixed-dim: #d6bbfd;
+  --color-secondary-fixed: #ffdad6;
+}
+
+@layer base {
+  body {
+    @apply font-body bg-surface text-on-surface;
+  }
+}
+
+.glass-card {
+  @apply bg-white/85 backdrop-blur-2xl border border-white/40 shadow-[0_8px_32px_0_rgba(63,41,97,0.06)];
+}
+
+.bg-atmospheric {
+  background: radial-gradient(circle at 0% 0%, #ecdcff 0%, transparent 50%),
+              radial-gradient(circle at 100% 100%, #ffdad6 0%, transparent 50%),
+              #fbf8fc;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
