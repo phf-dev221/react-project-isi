@@ -97,7 +97,23 @@ interface Story {
   ownerAvatar: string;
   label: string;
   image: string;
+  expiresAt?: any;
+  createdAt?: any;
 }
+
+const isStoryActive = (story: Story, now: number) => {
+  const expiryDate = story.expiresAt?.toDate?.();
+  if (expiryDate) {
+    return expiryDate.getTime() > now;
+  }
+
+  const createdAtDate = story.createdAt?.toDate?.();
+  if (createdAtDate) {
+    return createdAtDate.getTime() + 24 * 60 * 60 * 1000 > now;
+  }
+
+  return true;
+};
 
 // --- Components ---
 
@@ -481,6 +497,7 @@ export const DashboardPage = () => {
   const [stories, setStories] = useState<Story[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [isLoading, setIsLoading] = useState(true);
   const [suggestedWriters, setSuggestedWriters] = useState<any[]>([]);
   const [currentWriterIndex, setCurrentWriterIndex] = useState(0);
@@ -494,6 +511,14 @@ export const DashboardPage = () => {
     }, 120000); // 2 minutes
     return () => clearInterval(interval);
   }, [suggestedWriters.length]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNow(Date.now());
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -573,6 +598,16 @@ export const DashboardPage = () => {
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!selectedStory) return;
+
+    if (!isStoryActive(selectedStory, now)) {
+      setSelectedStory(null);
+    }
+  }, [now, selectedStory]);
+
+  const visibleStories = stories.filter((story) => isStoryActive(story, now));
+
   const handleFollow = async (targetId: string) => {
     if (!user) return;
     const followId = `${user.id}_${targetId}`;
@@ -608,7 +643,7 @@ export const DashboardPage = () => {
           </div>
         ) : (
           <>
-            <StoryReel stories={stories} onStoryClick={setSelectedStory} />
+            <StoryReel stories={visibleStories} onStoryClick={setSelectedStory} />
             
             <div className="space-y-8">
               {posts.map((post) => (
