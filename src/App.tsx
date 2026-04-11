@@ -40,6 +40,7 @@ export default function App() {
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/profile/edit" element={<ProtectedRoute><ProfileEditorPage /></ProtectedRoute>} />
         <Route path="/editor" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} />
+        <Route path="/editor/:postId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} />
         <Route path="/story-editor" element={<ProtectedRoute><StoryEditorPage /></ProtectedRoute>} />
         <Route path="/bookmarks" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         

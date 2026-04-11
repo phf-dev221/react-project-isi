@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { User, Settings, Grid, Heart, Bookmark, Edit2, MapPin, Link as LinkIcon, Calendar } from 'lucide-react';
+import { User, Settings, Grid, Heart, Bookmark, Edit2, MapPin, Link as LinkIcon, Calendar, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db, auth } from '../lib/firebase';
-import { collection, query, where, onSnapshot, orderBy, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, orderBy, doc, deleteDoc } from 'firebase/firestore';
 import { Layout } from '../components/Layout';
 import { Button } from '../components/Button';
 import { useNavigate } from 'react-router-dom';
@@ -68,9 +68,11 @@ function cn(...inputs: ClassValue[]) {
 
 interface Post {
   id: string;
+  authorId: string;
   title: string;
   content: string;
   image?: string;
+  isPrivate?: boolean;
   likesCount: number;
   createdAt: any;
 }
@@ -121,6 +123,17 @@ const ProfilePage = () => {
       unsubscribeUser();
     };
   }, [user]);
+
+  const handleDeletePost = async (postId: string) => {
+    const confirmed = window.confirm('Delete this article? This action cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      await deleteDoc(doc(db, 'posts', postId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `posts/${postId}`);
+    }
+  };
 
   return (
     <Layout>
@@ -252,6 +265,31 @@ const ProfilePage = () => {
                       <Heart size={24} fill="white" />
                       <span>{post.likesCount}</span>
                     </div>
+                  </div>
+                  <div className="absolute top-3 left-3 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-black/60 text-white">
+                    {post.isPrivate ? 'Private' : 'Public'}
+                  </div>
+                  <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/editor/${post.id}`);
+                      }}
+                      className="p-2 rounded-lg bg-black/60 text-white hover:bg-black/80"
+                      aria-label="Edit post"
+                    >
+                      <Edit2 size={16} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeletePost(post.id);
+                      }}
+                      className="p-2 rounded-lg bg-rose-600/80 text-white hover:bg-rose-600"
+                      aria-label="Delete post"
+                    >
+                      <Trash2 size={16} />
+                    </button>
                   </div>
                 </div>
               </motion.div>

@@ -16,7 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { db, collection, query, orderBy, onSnapshot, doc, setDoc, deleteDoc, updateDoc, increment, serverTimestamp, getDoc, limit, where, writeBatch, or, auth } from '../lib/firebase';
+import { db, collection, query, orderBy, onSnapshot, doc, setDoc, deleteDoc, updateDoc, increment, serverTimestamp, getDoc, limit, where, auth } from '../lib/firebase';
 import { Layout } from '../components/Layout';
 import ReactMarkdown from 'react-markdown';
 import { Button } from '../components/Button';
@@ -84,6 +84,9 @@ interface Post {
   title: string;
   content: string;
   image?: string;
+  isPrivate?: boolean;
+  allowComments?: boolean;
+  tags?: string[];
   likesCount: number;
   commentsCount: number;
   createdAt: any;
@@ -235,7 +238,7 @@ const PostCard = ({ post }: any) => {
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !newComment.trim() || isSubmitting) return;
+    if (!user || !newComment.trim() || isSubmitting || post.allowComments === false) return;
 
     setIsSubmitting(true);
     try {
@@ -338,6 +341,7 @@ const PostCard = ({ post }: any) => {
           </button>
           <button 
             onClick={() => setShowComments(!showComments)}
+            disabled={post.allowComments === false}
             className="flex items-center gap-2 group transition-all"
           >
             <div className={cn(
@@ -353,7 +357,7 @@ const PostCard = ({ post }: any) => {
               "text-sm font-bold transition-colors",
               showComments ? "text-indigo-600" : "text-on-surface-variant group-hover:text-indigo-600"
             )}>
-              {post.commentsCount}
+              {post.allowComments === false ? 'Off' : post.commentsCount}
             </span>
           </button>
         </div>
@@ -380,18 +384,23 @@ const PostCard = ({ post }: any) => {
                     type="text"
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Write a comment..."
+                    placeholder={post.allowComments === false ? 'Comments are disabled for this article' : 'Write a comment...'}
+                    disabled={post.allowComments === false}
                     className="flex-1 bg-surface-container rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
                   />
                   <Button 
                     type="submit" 
                     size="sm" 
-                    disabled={!newComment.trim() || isSubmitting}
+                    disabled={!newComment.trim() || isSubmitting || post.allowComments === false}
                   >
                     Post
                   </Button>
                 </div>
               </form>
+
+              {post.allowComments === false && (
+                <div className="mb-6 text-xs font-bold uppercase tracking-widest text-on-surface-variant">Comments are disabled by the author.</div>
+              )}
 
               <div className="space-y-4 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
                 {comments.map((comment) => (
@@ -501,7 +510,9 @@ export const DashboardPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [suggestedWriters, setSuggestedWriters] = useState<any[]>([]);
   const [currentWriterIndex, setCurrentWriterIndex] = useState(0);
-  const [following, setFollowing] = useState<Set<string>>(new Set());
+  const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [outgoingRequests, setOutgoingRequests] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -534,13 +545,52 @@ export const DashboardPage = () => {
       handleFirestoreError(error, OperationType.LIST, 'users');
     });
 
-    // Fetch following list
-    const followingQuery = query(collection(db, 'follows'), where('followerId', '==', user.id));
-    const unsubscribeFollowing = onSnapshot(followingQuery, (snapshot) => {
-      const ids = new Set(snapshot.docs.map(doc => doc.data().followingId));
-      setFollowing(ids);
+    const outgoingRequestsQuery = query(
+      collection(db, 'friendRequests'),
+      where('senderId', '==', user.id),
+      where('status', '==', 'pending')
+    );
+    const unsubscribeOutgoing = onSnapshot(outgoingRequestsQuery, (snapshot) => {
+      const ids = new Set(snapshot.docs.map((d) => d.data().receiverId));
+      setOutgoingRequests(ids);
     }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'follows');
+      handleFirestoreError(error, OperationType.LIST, 'friendRequests');
+    });
+
+    const friendsQuery = query(collection(db, 'friends'), where('members', 'array-contains', user.id));
+    const unsubscribeFriends = onSnapshot(friendsQuery, (snapshot) => {
+      const ids = new Set<string>();
+      snapshot.docs.forEach((d) => {
+        const data = d.data();
+        const friendId = data.userA === user.id ? data.userB : data.userA;
+        if (friendId) ids.add(friendId);
+      });
+      setFriendIds(ids);
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'friends');
+    });
+
+    const blockedByMeQuery = query(collection(db, 'blocks'), where('blockerId', '==', user.id));
+    const blockedMeQuery = query(collection(db, 'blocks'), where('blockedId', '==', user.id));
+
+    const blockedByMe = new Set<string>();
+    const blockedMe = new Set<string>();
+    const syncBlocked = () => setBlockedIds(new Set([...blockedByMe, ...blockedMe]));
+
+    const unsubscribeBlockedByMe = onSnapshot(blockedByMeQuery, (snapshot) => {
+      blockedByMe.clear();
+      snapshot.docs.forEach((d) => blockedByMe.add(d.data().blockedId));
+      syncBlocked();
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blocks');
+    });
+
+    const unsubscribeBlockedMe = onSnapshot(blockedMeQuery, (snapshot) => {
+      blockedMe.clear();
+      snapshot.docs.forEach((d) => blockedMe.add(d.data().blockerId));
+      syncBlocked();
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blocks');
     });
 
     const storiesQuery = query(collection(db, 'stories'), orderBy('createdAt', 'desc'));
@@ -554,49 +604,101 @@ export const DashboardPage = () => {
       handleFirestoreError(error, OperationType.LIST, 'stories');
     });
 
-    // Filter posts: public posts OR posts by the current user
-    const postsQuery = query(
-      collection(db, 'posts'),
-      or(
-        where('isPrivate', '==', false),
-        where('authorId', '==', user.id)
-      ),
-      orderBy('createdAt', 'desc')
-    );
-    const unsubscribePosts = onSnapshot(postsQuery, async (snapshot) => {
-      const postsList: Post[] = [];
-      for (const postDoc of snapshot.docs) {
-        const postData = postDoc.data();
-        const likeId = `${user.id}_${postDoc.id}`;
-        const likeDoc = await getDoc(doc(db, 'likes', likeId));
-        
-        postsList.push({
-          id: postDoc.id,
-          authorId: postData.authorId,
-          authorName: postData.authorName,
-          authorAvatar: postData.authorAvatar,
-          title: postData.title,
-          content: postData.content,
-          image: postData.image,
-          likesCount: postData.likesCount || 0,
-          commentsCount: postData.commentsCount || 0,
-          createdAt: postData.createdAt,
-          isLiked: likeDoc.exists()
-        });
-      }
-      setPosts(postsList);
+    return () => {
+      unsubscribeStories();
+      unsubscribeWriters();
+      unsubscribeOutgoing();
+      unsubscribeFriends();
+      unsubscribeBlockedByMe();
+      unsubscribeBlockedMe();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    setIsLoading(true);
+
+    const allowedAuthors = [
+      user.id,
+      ...Array.from(friendIds).filter((id) => !blockedIds.has(id)),
+    ];
+
+    if (allowedAuthors.length === 0) {
+      setPosts([]);
       setIsLoading(false);
-    }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, 'posts');
+      return;
+    }
+
+    const postsByAuthor = new Map<string, Post[]>();
+    let isDisposed = false;
+
+    const rebuildPosts = async () => {
+      const merged = Array.from(postsByAuthor.values()).flat();
+      const visible = merged
+        .filter((post) => {
+          if (post.authorId === user.id) return true;
+          return friendIds.has(post.authorId) && !blockedIds.has(post.authorId) && !post.isPrivate;
+        })
+        .sort((a, b) => {
+          const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+          const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+          return bTime - aTime;
+        });
+
+      const hydrated = await Promise.all(
+        visible.map(async (post) => {
+          const likeId = `${user.id}_${post.id}`;
+          const likeDoc = await getDoc(doc(db, 'likes', likeId));
+          return { ...post, isLiked: likeDoc.exists() };
+        })
+      );
+
+      if (!isDisposed) {
+        setPosts(hydrated);
+        setIsLoading(false);
+      }
+    };
+
+    const unsubscribers = allowedAuthors.map((authorId) => {
+      const authorPostsQuery = query(
+        collection(db, 'posts'),
+        where('authorId', '==', authorId),
+        orderBy('createdAt', 'desc')
+      );
+
+      return onSnapshot(authorPostsQuery, (snapshot) => {
+        const authorPosts = snapshot.docs.map((postDoc) => {
+          const postData = postDoc.data();
+          return {
+            id: postDoc.id,
+            authorId: postData.authorId,
+            authorName: postData.authorName,
+            authorAvatar: postData.authorAvatar,
+            title: postData.title,
+            content: postData.content,
+            image: postData.image,
+            tags: postData.tags || [],
+            isPrivate: postData.isPrivate || false,
+            allowComments: postData.allowComments !== false,
+            likesCount: postData.likesCount || 0,
+            commentsCount: postData.commentsCount || 0,
+            createdAt: postData.createdAt,
+          } as Post;
+        });
+
+        postsByAuthor.set(authorId, authorPosts);
+        rebuildPosts();
+      }, (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'posts');
+      });
     });
 
     return () => {
-      unsubscribeStories();
-      unsubscribePosts();
-      unsubscribeWriters();
-      unsubscribeFollowing();
+      isDisposed = true;
+      unsubscribers.forEach((unsub) => unsub());
     };
-  }, [user]);
+  }, [user, friendIds, blockedIds]);
 
   useEffect(() => {
     if (!selectedStory) return;
@@ -608,29 +710,17 @@ export const DashboardPage = () => {
 
   const visibleStories = stories.filter((story) => isStoryActive(story, now));
 
-  const handleFollow = async (targetId: string) => {
+  const handleSendInvitation = async (targetId: string) => {
     if (!user) return;
-    const followId = `${user.id}_${targetId}`;
-    const isFollowing = following.has(targetId);
-
     try {
-      const batch = writeBatch(db);
-      if (isFollowing) {
-        batch.delete(doc(db, 'follows', followId));
-        batch.update(doc(db, 'users', user.id), { followingCount: increment(-1) });
-        batch.update(doc(db, 'users', targetId), { followersCount: increment(-1) });
-      } else {
-        batch.set(doc(db, 'follows', followId), {
-          followerId: user.id,
-          followingId: targetId,
-          createdAt: serverTimestamp()
-        });
-        batch.update(doc(db, 'users', user.id), { followingCount: increment(1) });
-        batch.update(doc(db, 'users', targetId), { followersCount: increment(1) });
-      }
-      await batch.commit();
+      await setDoc(doc(db, 'friendRequests', `${user.id}_${targetId}`), {
+        senderId: user.id,
+        receiverId: targetId,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${targetId}/follow`);
+      handleFirestoreError(error, OperationType.WRITE, `friendRequests/${user.id}_${targetId}`);
     }
   };
 
@@ -695,12 +785,21 @@ export const DashboardPage = () => {
                       </div>
                     </div>
                     <Button 
-                      variant={following.has(suggestedWriters[currentWriterIndex]?.id) ? "outline" : "primary"} 
+                      variant={friendIds.has(suggestedWriters[currentWriterIndex]?.id) ? "outline" : "primary"} 
                       size="sm" 
                       className="px-3 py-1 text-[10px]"
-                      onClick={() => handleFollow(suggestedWriters[currentWriterIndex]?.id)}
+                      onClick={() => handleSendInvitation(suggestedWriters[currentWriterIndex]?.id)}
+                      disabled={
+                        friendIds.has(suggestedWriters[currentWriterIndex]?.id) ||
+                        outgoingRequests.has(suggestedWriters[currentWriterIndex]?.id) ||
+                        blockedIds.has(suggestedWriters[currentWriterIndex]?.id)
+                      }
                     >
-                      {following.has(suggestedWriters[currentWriterIndex]?.id) ? 'Following' : 'Follow'}
+                      {friendIds.has(suggestedWriters[currentWriterIndex]?.id)
+                        ? 'Friend'
+                        : outgoingRequests.has(suggestedWriters[currentWriterIndex]?.id)
+                        ? 'Invited'
+                        : 'Invite'}
                     </Button>
                   </motion.div>
                 )}
