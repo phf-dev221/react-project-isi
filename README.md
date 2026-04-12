@@ -1,42 +1,78 @@
 # Atmospheric
 
-Atmospheric est une application social media/editorial construite avec React, Vite, TypeScript, Tailwind CSS et Firebase. Le projet combine un fil de contenu, des stories a expiration, un editeur de posts avec assistance IA, et une gestion de profil/authentification en temps reel.
+Application sociale/editoriale construite avec React, Vite, TypeScript et Firebase.
 
-Ce README est volontairement detaille pour qu'un collaborateur puisse prendre le projet en main rapidement et comprendre les choix techniques sans avoir a fouiller tout le code.
+Cette version du README reflete l'etat actuel du projet (avril 2026), notamment les changements recents autour du systeme d'amis, des invitations, du blocage, de la visibilite des posts et des stories 24h.
+
+## Sommaire
+
+1. Vue d'ensemble
+2. Nouveautes recentes
+3. Stack technique
+4. Installation et lancement
+5. Configuration
+6. Scripts npm
+7. Fonctionnalites par ecran
+8. Modele de donnees Firestore
+9. Regles Firestore
+10. Limitations et points d'attention
 
 ## Vue d'ensemble
 
-L'application contient les parcours suivants:
+Atmospheric propose:
 
-- Authentification par email/mot de passe et via Google.
-- Fil principal avec posts, likes, commentaires et bookmarks.
-- Stories avec expiration logique a 24 heures.
-- Editeur de posts avec preview Markdown, upload d'image et aide IA via Gemini.
-- Edition du profil utilisateur.
-- Page communautaire pour decouvrir et suivre d'autres comptes.
+- Authentification email/mot de passe et Google.
+- Fil d'actualite centre sur les relations d'amitie.
+- Gestion des posts (creation, edition, suppression).
+- Stories avec expiration logique a 24h.
+- Commentaires et likes en temps reel.
+- Module social complet: invitations, amis, blocage.
+- Edition de profil.
+- Assistance IA dans l'editeur de post via Gemini.
 
-L'application est principalement front-end, avec Firebase comme couche backend serverless.
+L'application est front-end, avec Firebase (Auth + Firestore) comme backend serverless.
+
+## Nouveautes recentes
+
+Les changements importants recemment integres:
+
+- Passage d'un feed public a un feed social filtre.
+  Les posts visibles sont limites a:
+  - ses propres posts,
+  - les posts publics de ses amis,
+  - hors relations bloquees.
+- Ajout du graphe social et de la moderation utilisateur:
+  - `friendRequests` (invitation en attente/acceptee/rejetee),
+  - `friends` (relation d'amitie),
+  - `blocks` (blocage unilateral).
+- Ajout du parametre `allowComments` sur les posts.
+  Un auteur peut desactiver les commentaires lors de la creation/edition.
+- Renforcement des regles Firestore:
+  - lecture des posts conditionnee a la relation d'amitie et au blocage,
+  - creation de commentaires conditionnee par `allowComments`,
+  - acces controle pour les collections sociales (`friendRequests`, `friends`, `blocks`).
+- Stories 24h: expiration toujours geree cote UI via `expiresAt` (ou fallback `createdAt + 24h`).
 
 ## Stack technique
 
-- Frontend: React 19 + TypeScript
-- Build tool: Vite
-- Styling: Tailwind CSS 4
-- Animations: motion
-- Icones: lucide-react
-- Navigation: react-router-dom
-- Backend as a service: Firebase Auth + Firestore
-- IA de redaction: @google/genai
-- Utilitaires: clsx, tailwind-merge, react-markdown
+- React 19
+- TypeScript
+- Vite 6
+- Tailwind CSS 4
+- motion
+- react-router-dom 7
+- Firebase Auth + Firestore
+- react-markdown
+- @google/genai (Gemini)
 
-## Prise en main rapide
+## Installation et lancement
 
 ### Prerequis
 
-- Node.js 18 ou plus recent recommande
+- Node.js 18+
 - npm
-- Un projet Firebase actif
-- Une cle Gemini si tu veux utiliser l'assistance IA dans l'editeur de posts
+- Projet Firebase actif
+- Cle Gemini (optionnel, pour l'assistance IA)
 
 ### Installation
 
@@ -44,253 +80,177 @@ L'application est principalement front-end, avec Firebase comme couche backend s
 npm install
 ```
 
-### Configuration locale
-
-Le projet lit la configuration Firebase depuis [firebase-applet-config.json](firebase-applet-config.json). Ce fichier contient les identifiants publics du projet Firebase et est deja consomme par [src/lib/firebase.ts](src/lib/firebase.ts).
-
-Pour l'assistance IA dans l'editeur, ajoute une variable d'environnement locale:
-
-```bash
-GEMINI_API_KEY=ta_cle_gemini
-```
-
-Place-la dans un fichier [.env.local](.env.local) a la racine du projet.
-
-### Lancement
+### Demarrage
 
 ```bash
 npm run dev
 ```
 
-Ensuite, ouvre l'URL affichee par Vite.
-
-### Verification de qualite
+### Verification
 
 ```bash
 npm run lint
 npm run build
 ```
 
-## Scripts disponibles
+## Configuration
 
-Les scripts declares dans [package.json](package.json) sont les suivants:
+### Firebase
 
-- `npm run dev`: lance le serveur de developpement Vite.
-- `npm run build`: genere le build de production.
-- `npm run preview`: previsualise le build de production.
-- `npm run clean`: supprime le dossier `dist`.
-- `npm run lint`: lance la verification TypeScript avec `tsc --noEmit`.
+La configuration Firebase est lue dans `firebase-applet-config.json`.
 
-## Architecture du projet
+Initialisation principale dans `src/lib/firebase.ts`:
 
-### Point d'entree
+- `auth` pour l'authentification,
+- `db` pour Firestore (avec `firestoreDatabaseId`),
+- re-export des helpers Firestore/Auth utilises dans l'app.
 
-- [src/main.tsx](src/main.tsx) initialise React et enveloppe l'application dans `AuthProvider`.
-- [src/App.tsx](src/App.tsx) definit le router et les routes protegees.
+### Variable IA Gemini
 
-### Authentification
+Ajouter dans `.env.local`:
 
-- [src/context/AuthContext.tsx](src/context/AuthContext.tsx) gere l'etat utilisateur.
-- A la connexion, le contexte verifie si le document utilisateur existe dans Firestore.
-- Si le document n'existe pas, il est cree automatiquement.
-- Les donnees utilisateur sont ecoutees en temps reel via `onSnapshot`.
+```bash
+GEMINI_API_KEY=ta_cle
+```
 
-### Acces Firebase
+La variable est injectee dans le build via `vite.config.ts` avec:
 
-- [src/lib/firebase.ts](src/lib/firebase.ts) initialise Firebase Auth et Firestore.
-- Les helpers Firestore sont re-exportes depuis ce fichier pour centraliser les imports.
-- La connexion est testee au chargement via `getDocFromServer` sur un document de test.
+- `process.env.GEMINI_API_KEY`
 
-### Pages principales
+## Scripts npm
 
-- [src/pages/DashboardPage.tsx](src/pages/DashboardPage.tsx): fil principal, stories, posts, lecture de stories.
-- [src/pages/StoryEditorPage.tsx](src/pages/StoryEditorPage.tsx): creation de stories.
-- [src/pages/EditorPage.tsx](src/pages/EditorPage.tsx): creation de posts, preview Markdown, assistance IA.
-- [src/pages/FriendsPage.tsx](src/pages/FriendsPage.tsx): decouverte et follow d'utilisateurs.
-- [src/pages/ProfilePage.tsx](src/pages/ProfilePage.tsx): profil utilisateur et posts.
-- [src/pages/ProfileEditorPage.tsx](src/pages/ProfileEditorPage.tsx): edition du profil.
-- [src/pages/LoginPage.tsx](src/pages/LoginPage.tsx) et [src/pages/RegisterPage.tsx](src/pages/RegisterPage.tsx): parcours auth.
+Scripts declares dans `package.json`:
 
-### Composants reutilisables
+- `npm run dev`: serveur de dev Vite
+- `npm run build`: build production
+- `npm run preview`: preview du build
+- `npm run clean`: suppression du dossier dist
+- `npm run lint`: verification TypeScript (`tsc --noEmit`)
 
-- [src/components/Layout.tsx](src/components/Layout.tsx): layout global.
-- [src/components/Sidebar.tsx](src/components/Sidebar.tsx): navigation principale.
-- [src/components/TopBar.tsx](src/components/TopBar.tsx): barre haute.
-- [src/components/Button.tsx](src/components/Button.tsx): bouton standardise.
-- [src/components/Card.tsx](src/components/Card.tsx): carte standardisee.
-- [src/components/Input.tsx](src/components/Input.tsx): champ standardise.
+## Fonctionnalites par ecran
 
-## Model de donnees Firestore
+### Auth
 
-### `users`
+- `src/pages/LoginPage.tsx`
+  - login email/password
+  - login Google
+- `src/pages/RegisterPage.tsx`
+  - inscription email/password avec prenom/nom/handle
+  - inscription Google
+- `src/context/AuthContext.tsx`
+  - synchronisation temps reel du document utilisateur
+  - creation automatique du doc `users/{uid}` si absent
 
-Cree et maintenu par le flux d'authentification.
+### Dashboard
 
-Champs principaux:
+`src/pages/DashboardPage.tsx`
 
-- `uid`
-- `name`
-- `email`
-- `handle`
-- `avatar`
-- `bio`
-- `followersCount`
-- `followingCount`
-- `role`
-- `createdAt`
+- Reel de stories + viewer.
+- Feed des posts selon les relations sociales.
+- Like/unlike en temps reel (`likes`).
+- Commentaires en temps reel (`comments`) si autorises.
+- Suggestions d'utilisateurs avec envoi d'invitation.
+- Prise en compte des blocages (masquage des contenus).
 
-### `posts`
+### Posts
 
-Cree depuis l'editeur de posts.
+`src/pages/EditorPage.tsx`
 
-Champs principaux:
+- Creation et edition de posts.
+- Markdown + preview.
+- Upload image en base64 (limite 800KB) ou URL.
+- Choix de tags.
+- Parametres:
+  - `isPrivate`
+  - `allowComments`
+- Assistance IA Gemini:
+  - suggestion de titre,
+  - generation de contenu,
+  - amelioration de contenu existant.
 
-- `authorId`
-- `authorName`
-- `authorAvatar`
-- `title`
-- `content`
-- `image`
-- `tags`
-- `isPrivate`
-- `likesCount`
-- `commentsCount`
-- `createdAt`
+`src/pages/ProfilePage.tsx`
 
-### `stories`
+- Liste des posts de l'utilisateur.
+- Edition/suppression rapide d'un post.
 
-Cree depuis l'editeur de stories.
+### Social (amis, invitations, blocage)
 
-Champs principaux:
+`src/pages/FriendsPage.tsx`
 
-- `ownerId`
-- `ownerName`
-- `ownerAvatar`
-- `label`
-- `image`
-- `expiresAt`
-- `createdAt`
+- Onglets: Discover, Requests, Friends, Blocked.
+- Envoi/annulation d'invitation.
+- Acceptation/rejet d'invitation.
+- Suppression d'ami.
+- Blocage/deblocage.
 
-Note importante: l'application filtre les stories expirees cote client a partir de `expiresAt`. Firestore ne supprime pas automatiquement les documents apres 24h dans l'etat actuel.
+### Stories
 
-### `follows`
+`src/pages/StoryEditorPage.tsx`
 
-Relation de follow entre utilisateurs.
+- Creation d'une story avec image + label.
+- Ecriture de `expiresAt` a +24h.
+- Affichage des stories actives sur le dashboard uniquement.
 
-Champs principaux:
+### Profil
 
-- `followerId`
-- `followingId`
-- `createdAt`
+- `src/pages/ProfileEditorPage.tsx`: edition de `name`, `handle`, `bio`, `avatar`.
 
-### `likes`
+## Modele de donnees Firestore
 
-Relation de like pour un post.
+Collections principales:
 
-Champs principaux:
-
-- `userId`
-- `postId`
-- `createdAt`
-
-### `comments`
-
-Commentaires sur les posts.
-
-Champs principaux:
-
-- `userId`
-- `userName`
-- `userAvatar`
-- `postId`
-- `content`
-- `createdAt`
+- `users`
+  - `uid`, `name`, `email`, `handle`, `avatar`, `bio`, `followersCount`, `followingCount`, `role`, `createdAt`
+- `posts`
+  - `authorId`, `authorName`, `authorAvatar`, `title`, `content`, `image`, `tags`, `isPrivate`, `allowComments`, `likesCount`, `commentsCount`, `createdAt`
+- `stories`
+  - `ownerId`, `ownerName`, `ownerAvatar`, `label`, `image`, `expiresAt`, `createdAt`
+- `likes`
+  - `userId`, `postId`, `createdAt`
+- `comments`
+  - `userId`, `userName`, `userAvatar`, `postId`, `content`, `createdAt`
+- `friendRequests`
+  - `senderId`, `receiverId`, `status`, `createdAt`
+- `friends`
+  - `userA`, `userB`, `members`, `createdAt`
+- `blocks`
+  - `blockerId`, `blockedId`, `createdAt`
+- `follows`
+  - encore present dans les regles et certaines stats utilisateur, mais la logique active de feed social repose maintenant surtout sur `friends`.
 
 ## Regles Firestore
 
-Les regles se trouvent dans [firestore.rules](firestore.rules).
+Fichier: `firestore.rules`.
 
-Points a connaitre:
+Comportements importants:
 
-- La lecture est reservee aux utilisateurs authentifies.
-- La creation de documents verifie generalement la fraicheur des timestamps avec `isRecent`.
-- Les modifications de compteurs sont limitees aux champs attendus.
-- Les stories sont protegees par des regles d'authentification et de proprietaire, mais pas par une suppression TTL native.
+- Lecture reservee aux utilisateurs authentifies.
+- Lecture des posts conditionnee par `canReadPost(...)`:
+  - auteur courant,
+  - ou post public d'un ami,
+  - et absence de blocage bilateral.
+- Commentaires autorises seulement si le post source accepte les commentaires.
+- Collections sociales (`friendRequests`, `friends`, `blocks`) securisees avec validation des identifiants et des timestamps recents.
+- Histoires supprimables par proprietaire ou admin.
 
-Si tu modifies les modeles de donnees, il faut presque toujours synchroniser:
+## Limitations et points d'attention
 
-- le code TypeScript,
-- les regles Firestore,
-- et eventuellement les ecrans qui consomment ces donnees.
+- Les stories expirees ne sont pas supprimees physiquement de Firestore automatiquement.
+  L'expiration est appliquee dans l'UI.
+- Le lien "Forgot password" existe dans l'UI login mais aucune route dediee n'est declaree actuellement.
+- La route `/bookmarks` existe mais reutilise `DashboardPage`.
+- `followersCount` / `followingCount` existent dans le profil, mais la relation sociale principale du feed est maintenant `friends`.
 
-## Gestion des stories a 24h
-
-Le flux actuel fonctionne ainsi:
-
-1. Une story est creee avec `expiresAt = now + 24h`.
-2. Le dashboard recupere les stories depuis Firestore.
-3. Les stories expirees sont masquees dans l'UI.
-4. Si une story ouverte expire pendant la session, le viewer se ferme.
-
-Si tu veux une vraie suppression physique au bout de 24h, il faudra ajouter un mecanisme backend dedie, par exemple une Cloud Function programmee ou un job planifie.
-
-## Flux IA dans l'editeur
-
-L'editeur de posts utilise `@google/genai` dans [src/pages/EditorPage.tsx](src/pages/EditorPage.tsx).
-
-Points importants:
-
-- La cle Gemini est injectee via `process.env.GEMINI_API_KEY`.
-- La valeur est lue dans [vite.config.ts](vite.config.ts) via `loadEnv` et `define`.
-- Sans cette variable, la fonction d'assistance IA ne pourra pas fonctionner.
-
-## Conventions de code
-
-- React fonctionnel avec hooks.
-- Routes protegees centralisees dans `ProtectedRoute`.
-- Acces Firestore centralise dans [src/lib/firebase.ts](src/lib/firebase.ts).
-- Gestion d'erreur Firestore standardisee dans les pages qui ecrivent ou lisent la base.
-- Style visuel coherent avec Tailwind et les composants maison.
-
-## Points de vigilance pour un contributeur
-
-- Ne pas modifier la configuration Firebase sans verifier l'impact sur `db` et les regles.
-- Ne pas oublier de garder les champs `createdAt` et `expiresAt` au format timestamp Firestore.
-- Les compteurs `likesCount`, `commentsCount`, `followersCount` et `followingCount` sont relies a la logique applicative et aux regles.
-- Les images utilisateur utilisent parfois des URL externes, avec `referrerPolicy="no-referrer"` dans l'UI.
-
-## Depannage rapide
-
-### Les stories apparaissent encore apres 24h
-
-Verifie que les documents disposent bien de `expiresAt`. Si un ancien document n'a pas ce champ, l'UI retombe sur `createdAt + 24h`.
-
-### L'assistance IA ne marche pas
-
-Verifie la presence de `GEMINI_API_KEY` dans [.env.local](.env.local) et relance le serveur de dev.
-
-### Firebase ne repond pas
-
-Verifie que [firebase-applet-config.json](firebase-applet-config.json) pointe vers le bon projet et que Firestore est active.
-
-### Erreurs de compilation TypeScript
-
-Lance:
-
-```bash
-npm run lint
-```
-
-## Structure resumee
+## Structure rapide
 
 ```text
 src/
-  components/   UI reutilisable
-  context/      Auth et etat global
-  lib/          Firebase et utilitaires
-  pages/        Ecrans metier
+  components/  composants UI reutilisables
+  context/     etat global (auth)
+  lib/         initialisation Firebase + utilitaires
+  pages/       ecrans metier
 ```
 
 ## Licence
 
-Aucune licence n'est declaree dans le projet pour l'instant.
+Aucune licence n'est declaree pour le moment.
